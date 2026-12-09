@@ -1,4 +1,4 @@
-cmake_minimum_required (VERSION 3.21.1)
+cmake_minimum_required (VERSION 3.26)
 project(TSMP2 LANGUAGES C CXX Fortran)
 include(ExternalProject)
 
@@ -10,6 +10,7 @@ set(CMAKE_DISABLE_IN_SOURCE_BUILD ON)
 
 # set default of components to off
 option(ICON "Compile ICON within TSMP2 framework" OFF)
+option(ICONGPU "Compile ICONGPU within TSMP2 framework" OFF)
 option(COSMO "Compile COSMO within TSMP2 framework" OFF)
 option(eCLM "Compile eCLM within TSMP2 framework" OFF)
 option(CLM3.5 "Compile CLM3.5 within TSMP2 framework" OFF)
@@ -21,6 +22,10 @@ option(PDAF "Compile PDAF within TSMP2 framework" OFF)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE "RELEASE" CACHE STRING "Choose the type of build." FORCE)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "DEBUG" "RELEASE")
+endif()
+
+if(NOT DEFINED PARALLEL_JOBS)
+  set(PARALLEL_JOBS "1" CACHE STRING "Number of parallel make jobs for building model components." FORCE)
 endif()
 
 # init CMAKE internal variables
@@ -45,16 +50,21 @@ if (BUILD_OASIS)
   list(APPEND MODEL_DEPENDENCIES OASIS3_MCT)
 endif()
 
-if (${ICON})
+if (${ICON} OR ${ICONGPU})
+  if (${ICON})
+    set (ICON_ID "ICON")
+  else()
+    set (ICON_ID "ICONGPU")
+  endif()
   if(NOT DEFINED ICON_SRC)
     set(ICON_SRC "${CMAKE_SOURCE_DIR}/models/icon")
   endif()
   include(BuildICON)
-  list(APPEND COMPONENT_MODELS "ICON")
+  list(APPEND COMPONENT_MODELS ${ICON_ID})
   if ("${MODEL_ID}" STREQUAL "")
-    set(MODEL_ID "ICON")
+      set(MODEL_ID "${ICON_ID}")
   else()
-    set(MODEL_ID "${MODEL_ID}-ICON")
+    set(MODEL_ID "${MODEL_ID}-${ICON_ID}")
   endif()
 endif()
 
@@ -138,5 +148,3 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 
 print_model_versions("${COMPONENT_MODELS}" "${TSMP2_MODEL_VERSIONS}")
-
-#message(FATAL_ERROR "at the end of script")

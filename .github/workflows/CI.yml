@@ -5,7 +5,7 @@ on:
   push:
     branches: [ master, dev-pdaf-* ]
   pull_request:
-    branches: [ master, stages-2025-pdaf ]
+    branches: [ master ]
 
 jobs:
   eclm_build_job:
@@ -28,28 +28,23 @@ jobs:
             parflow_dir: "parflow",
             model_opts: "eCLM ParFlowGPU"
           }
-#        - {
-#            name: "CLM3.5-PDAF",
-#            use_oasis: "False",
-#            model_opts: "CLM35 PDAF"
-#          }
         - {
             name: "eCLM-PDAF",
             use_oasis: "False",
             model_opts: "eCLM PDAF"
           }
-#        - {
-#            name: "CLM3.5-ParFlow-PDAF",
-#            use_oasis: "True",
-#            parflow_dir: "parflow_pdaf",
-#            model_opts: "CLM35 ParFlow PDAF"
-#          }
-#        - {
-#            name: "eCLM-ParFlow-PDAF",
-#            use_oasis: "True",
-#            parflow_dir: "parflow_pdaf",
-#            model_opts: "eCLM ParFlow PDAF"
-#         }
+        - {
+            name: "CLM3.5-ParFlow-PDAF",
+            use_oasis: "True",
+            parflow_dir: "parflow_pdaf",
+            model_opts: "CLM3.5 ParFlow PDAF"
+          }
+        - {
+            name: "eCLM-ParFlow-PDAF",
+            use_oasis: "True",
+            parflow_dir: "parflow_pdaf",
+            model_opts: "eCLM ParFlow PDAF"
+          }
     env:
       SYSTEMNAME: UBUNTU
       STAGE: 24.04
@@ -62,7 +57,9 @@ jobs:
       VER_NETCDF_F90: 4.6.1
       VER_HYPRE: 2.33.0
       VER_ECCODES: 2.40.0
-      VER_OASIS: tsmp-patches-v0.1
+      VER_OASIS: tsmp-patches-v0.2
+      CHECKSUM_OASIS: f409288fe16a5bd5e78bf934030a54b0c053152ec70ed03017155ef4485607a0
+      MAKE_JOBS: 4
 
     steps:
       - uses: actions/checkout@v4
@@ -125,7 +122,7 @@ jobs:
           export CPPFLAGS=-I/usr/include/hdf5/openmpi
           export LDFLAGS=-L/usr/lib/x86_64-linux-gnu/hdf5/openmpi
           ./configure --prefix=${DEPENDENCIES_ROOT}/netcdf-c-${VER_NETCDF_C}
-          make -j4 install
+          make -j${MAKE_JOBS} install
 
           # Verify
           tree -L 2 ${DEPENDENCIES_ROOT}/netcdf-c-${VER_NETCDF_C}
@@ -160,7 +157,7 @@ jobs:
           export CPPFLAGS=-I${DEPENDENCIES_ROOT}/netcdf-c-${VER_NETCDF_C}/include
           export LDFLAGS=-L${DEPENDENCIES_ROOT}/netcdf-c-${VER_NETCDF_C}/lib
           ./configure --prefix=${DEPENDENCIES_ROOT}/netcdf-f90-${VER_NETCDF_F90}
-          make -j4 install
+          make -j${MAKE_JOBS} install
 
           # Verify
           tree -L 2 ${DEPENDENCIES_ROOT}/netcdf-f90-${VER_NETCDF_F90}
@@ -198,7 +195,7 @@ jobs:
                 -DCMAKE_INSTALL_PREFIX="${INSTALL_DIR}"  \
                 -DMPI_INCLUDE_DIR="${MPI_HOME}/include"  \
                 -DHYPRE_ENABLE_OPENMP="ON"
-          cmake --build bld --parallel 4
+          cmake --build bld --parallel ${MAKE_JOBS} 
           cmake --install bld
 
           # Verify
@@ -237,7 +234,7 @@ jobs:
                 -DCMAKE_INSTALL_PREFIX="${INSTALL_DIR}"  \
                 -DMPI_INCLUDE_DIR="${MPI_HOME}/include"  \
                 -DHYPRE_ENABLE_CUDA="ON"
-          cmake --build bld --parallel 4
+          cmake --build bld --parallel ${MAKE_JOBS} 
           cmake --install bld
 
           # Verify
@@ -272,7 +269,7 @@ jobs:
 
           # Install
           cmake -S . -B bld -DCMAKE_INSTALL_PREFIX=${DEPENDENCIES_ROOT}/eccodes-${VER_ECCODES}
-          cmake --build bld --parallel 4
+          cmake --build bld --parallel ${MAKE_JOBS}
           cmake --install bld
 
           # Verify
@@ -342,20 +339,24 @@ jobs:
         id: cache-oasis-restore
         with:
           path: ${{ env.TSMP2_ROOT }}/oasis3-mct
-          key: ${{ matrix.config.name }}_oasis-${{ env.VER_OASIS }}
+          key: ${{ matrix.config.name }}_oasis-${{ env.VER_OASIS }}-${{ env.CHECKSUM_OASIS }}
 
       - if: matrix.config.use_oasis == 'True' && steps.cache-oasis-restore.outputs.cache-hit != 'true'
         name: Update OASIS3-MCT submodule ${{ steps.model-versions.outputs.VER_OASIS }}
         working-directory: ${{ env.TSMP2_ROOT }}
         run: |
-          pwd && git clone -b $VER_OASIS https://icg4geo.icg.kfa-juelich.de/ExternalReposPublic/oasis3-mct.git
+          pwd
+          wget --quiet https://datapub.fz-juelich.de/slts/sw_hpscterrys/oasis3-mct-${VER_OASIS}.tar.gz
+          echo "${CHECKSUM_OASIS}  oasis3-mct-${VER_OASIS}.tar.gz" | sha256sum -c
+          tar xf oasis3-mct-${VER_OASIS}.tar.gz
+          mv oasis3-mct-${VER_OASIS} oasis3-mct
 
       - if: matrix.config.use_oasis == 'True' && steps.cache-oasis-restore.outputs.cache-hit != 'true'
         name: Cache OASIS3-MCT ${{ env.VER_OASIS }}
         uses: actions/cache/save@v4
         with:
           path: ${{ env.TSMP2_ROOT }}/oasis3-mct
-          key: ${{ matrix.config.name }}_oasis-${{ env.VER_OASIS }}
+          key: ${{ matrix.config.name }}_oasis-${{ env.VER_OASIS }}-${{ env.CHECKSUM_OASIS }}
 
       #
       # eCLM
@@ -373,7 +374,7 @@ jobs:
         name: Update CLM3.5 submodule ${{ steps.model-versions.outputs.VER_CLM35 }}
         working-directory: ${{ env.TSMP2_ROOT }}/models/CLM3.5
         run: |
-          pwd && git submodule update --init --force .
+          pwd && git submodule update --init --checkout --force .
 
       #
       # ParFlow
@@ -432,7 +433,7 @@ jobs:
           if [[ "${{ matrix.config.use_oasis }}" == "True" ]]; then
             MODEL_OPTS="${MODEL_OPTS} --OASIS_SRC ${TSMP2_ROOT}/oasis3-mct"
           fi
-          BUILD_TSMP2_CMD="./build_tsmp2.sh ${MODEL_OPTS} --no_update"
+          BUILD_TSMP2_CMD="./build_tsmp2.sh ${MODEL_OPTS} --no_update --parallel ${MAKE_JOBS}"
           echo $BUILD_TSMP2_CMD && echo ""
           eval $BUILD_TSMP2_CMD
 

@@ -97,11 +97,55 @@ endif()
 
 # ParFlow libraries
 if(DEFINED PARFLOW_SRC)
-  list(APPEND PDAF_LIBS "-L${CMAKE_INSTALL_PREFIX}/lib -lpfsimulator -lamps -lpfkinsol -lgfortran -lcjson")
+  list(APPEND PDAF_LIBS "-L${CMAKE_INSTALL_PREFIX}/lib -lpfsimulator -lamps -lpfkinsol -lcjson")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND PDAF_LIBS "-lgfortran")
+  endif()
   # GPU
   # list(APPEND PDAF_LIBS "-L${CMAKE_INSTALL_PREFIX}/rmm/lib -lstdc++ -lcudart -lrmm -lnvToolsExt")
-  list(APPEND PDAF_LIBS "-L${HYPRE_ROOT}/lib -lHYPRE")
-  list(APPEND PDAF_LIBS "-L/lib64 -lslurm -lstdc++")
+
+  # HYPRE lib
+  find_library(HYPRE_LIB NAMES HYPRE
+    HINTS
+      ${HYPRE_ROOT}/lib
+      $ENV{HYPRE_ROOT}/lib
+      $ENV{EBROOTHYPRE}/lib
+  )
+  if(HYPRE_LIB)
+    list(APPEND PDAF_LIBS "${HYPRE_LIB}")
+  else()
+    message(WARNING "BuildPDAFMODEL: HYPRE library not found. Set HYPRE_ROOT or EBROOTHYPRE if needed.")
+  endif()
+
+  # Unconditional loading of stdc++
+  list(APPEND PDAF_LIBS "-lstdc++")
+
+  # GPU: libpfsimulator and libHYPRE (nvofbf toolchain) contain GPU objects
+  # requiring CUDA and Umpire libraries at final link of tsmp-pdaf.
+  if(${ParFlowGPU})
+    list(APPEND PDAF_LIBS "-lcudart")
+    # CUDA math libraries needed by GPU-enabled HYPRE (nvofbf toolchain)
+    list(APPEND PDAF_LIBS "-lcurand")
+    list(APPEND PDAF_LIBS "-lcublas")
+    list(APPEND PDAF_LIBS "-lcusparse")
+    # Umpire memory manager needed by libamps and libHYPRE (nvofbf toolchain)
+    find_library(UMPIRE_LIB NAMES umpire
+      HINTS
+        ${UMPIRE_ROOT}/lib
+        $ENV{UMPIRE_ROOT}/lib
+        $ENV{EBROOTUMPIRE}/lib
+    )
+    if(UMPIRE_LIB)
+      list(APPEND PDAF_LIBS "${UMPIRE_LIB}")
+    else()
+      message(WARNING "BuildPDAFMODEL: Umpire library not found. Set UMPIRE_ROOT or EBROOTUMPIRE if needed.")
+    endif()
+  endif()
+
+  # SLURM library if enabled (typically on HPC-system)
+  if(ENABLE_SLURM)
+    list(APPEND PDAF_LIBS "-lslurm")
+  endif()
 endif()
 
 # Join list of libraries
@@ -194,8 +238,8 @@ ExternalProject_Add(PDAF-Model
   PREFIX            PDAF-Model
   SOURCE_DIR        ${PDAF_SRC}/interface/model
   BUILD_IN_SOURCE   TRUE
-  CONFIGURE_COMMAND ""
-  BUILD_COMMAND     make ${PDAFMODEL_ENV_VARS} clean all
+  CONFIGURE_COMMAND $(MAKE) ${PDAFMODEL_ENV_VARS} clean
+  BUILD_COMMAND     $(MAKE) ${PDAFMODEL_ENV_VARS} -j ${PARALLEL_JOBS} all
   INSTALL_COMMAND   ""
   DEPENDS           PDAF
 )
