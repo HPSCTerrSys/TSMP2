@@ -1,7 +1,7 @@
 [submodule "models/icon"]
 	path = models/icon
 	url = https://github.com/HPSCTerrSys/icon-model_coup-oas.git
-	branch = icon-2024.07-public_coup-oas
+	branch = dev_icon-2026.04_oas-coup-lacc
 [submodule "models/parflow"]
 	path = models/parflow
 	url = https://github.com/parflow/parflow.git
